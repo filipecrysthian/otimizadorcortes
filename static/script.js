@@ -1,5 +1,10 @@
+/* static/script.js – versão corrigida e completa */
+
 let lastResult = null;
 
+/* -------------------------------------------------
+   CALCULA A OTIMIZAÇÃO
+   ------------------------------------------------- */
 async function calculate() {
     const materialLengthInput = document.getElementById("materialLength");
     const kerfWidthInput = document.getElementById("kerfWidth");
@@ -9,42 +14,40 @@ async function calculate() {
     const pieceNames = [];
     const errorMessage = document.getElementById("errorMessage");
 
-    // Limpar mensagens de erro
-    errorMessage.style.display = "none";
+    // limpa mensagens de erro
+    errorMessage.classList.add("d-none");
     errorMessage.textContent = "";
     materialLengthInput.classList.remove("is-invalid");
     kerfWidthInput.classList.remove("is-invalid");
-    document.querySelectorAll(".piece-name, .piece-length, .piece-qty").forEach(input => input.classList.remove("is-invalid"));
+    document.querySelectorAll(".piece-name, .piece-length, .piece-qty")
+            .forEach(i => i.classList.remove("is-invalid"));
 
-    // Validação
+    // validações básicas
     if (isNaN(materialLength) || materialLength <= 0) {
         materialLengthInput.classList.add("is-invalid");
         errorMessage.textContent = "Comprimento do material deve ser maior que 0.";
-        errorMessage.style.display = "block";
+        errorMessage.classList.remove("d-none");
         return;
     }
     if (isNaN(kerfWidth) || kerfWidth < 0) {
         kerfWidthInput.classList.add("is-invalid");
         errorMessage.textContent = "Espessura do corte não pode ser negativa.";
-        errorMessage.style.display = "block";
+        errorMessage.classList.remove("d-none");
         return;
     }
 
     let valid = true;
-    document.querySelectorAll("#pieces .piece-row").forEach((row, index) => {
-        const nameInput = row.querySelector(".piece-name");
-        const lengthInput = row.querySelector(".piece-length");
-        const qtyInput = row.querySelector(".piece-qty");
-        const name = nameInput.value.trim() || `Segmento ${index + 1}`;
-        const length = parseFloat(lengthInput.value);
-        const qty = parseInt(qtyInput.value);
-        
+    document.querySelectorAll("#pieces .piece-row").forEach((row, idx) => {
+        const name = row.querySelector(".piece-name").value.trim() || `Segmento ${idx + 1}`;
+        const length = parseFloat(row.querySelector(".piece-length").value);
+        const qty = parseInt(row.querySelector(".piece-qty").value);
+
         if (isNaN(length) || length <= 0) {
-            lengthInput.classList.add("is-invalid");
+            row.querySelector(".piece-length").classList.add("is-invalid");
             valid = false;
         }
         if (isNaN(qty) || qty <= 0) {
-            qtyInput.classList.add("is-invalid");
+            row.querySelector(".piece-qty").classList.add("is-invalid");
             valid = false;
         }
         if (valid) {
@@ -57,7 +60,7 @@ async function calculate() {
 
     if (!valid || pieces.length === 0) {
         errorMessage.textContent = "Por favor, insira pelo menos uma peça válida.";
-        errorMessage.style.display = "block";
+        errorMessage.classList.remove("d-none");
         return;
     }
 
@@ -69,80 +72,139 @@ async function calculate() {
                 material_length: materialLength,
                 pieces: pieces,
                 kerf: kerfWidth,
-                stock: 500  // Adicionado para compatibilidade com o backend
+                stock: 500
             })
         });
 
-        if (!response.ok) {
-            throw new Error(`Erro HTTP: ${response.status}`);
-        }
+        if (!response.ok) throw new Error(`Erro HTTP: ${response.status}`);
 
         const result = await response.json();
-        if (result.error) {
-            throw new Error(result.error);
-        }
-        
-        // Adicionar nomes aos resultados
-        result.bars.forEach((bar, index) => {
-            bar.name = pieceNames[index] || `Segmento ${index + 1}`;
-        });
+        if (result.error) throw new Error(result.error);
+
+        // guarda nomes (não usado no PDF, mas pode ser útil)
+        result.bars.forEach((bar, i) => bar.name = pieceNames[i] || `Segmento ${i + 1}`);
 
         displayResult(result);
         lastResult = result;
-        
-    } catch (error) {
-        console.error("Erro ao calcular:", error);
-        errorMessage.textContent = `Erro: ${error.message}. Verifique o console para mais detalhes.`;
-        errorMessage.style.display = "block";
+
+    } catch (err) {
+        console.error(err);
+        errorMessage.textContent = `Erro: ${err.message}. Verifique o console.`;
+        errorMessage.classList.remove("d-none");
     }
 }
 
+/* -------------------------------------------------
+   EXIBE O RESULTADO
+   ------------------------------------------------- */
 function displayResult(result) {
-  const resultDiv = document.getElementById('result');
-  resultDiv.innerHTML = '';
+    const resultDiv = document.getElementById('result');
+    resultDiv.innerHTML = '';
 
-  if (!result || !result.formatted_bars) {
-    resultDiv.innerHTML = '<div class="alert alert-danger">Erro ao calcular os cortes.</div>';
-    return;
-  }
+    const materialLength = result.material_total / result.bars_needed;
 
-  const info = `
-    <div class="card mb-3 w-100">
-      <div class="card-body">
-        <h5 class="card-title">Resumo</h5>
-        <p><strong>Total de material:</strong> ${result.material_total}mm</p>
-        <p><strong>Barras utilizadas:</strong> ${result.bars_needed}</p>
-        <p><strong>Material utilizado:</strong> ${result.material_used}mm</p>
-        <p><strong>Total de desperdício:</strong> ${result.total_waste}mm</p>
-        <p><strong>Total de cortes:</strong> ${result.total_cuts}</p>
-        <p><strong>Eficiência:</strong> ${result.efficiency.toFixed(2)}%</p>
-      </div>
+    // === RESUMO EM CARDS ===
+    const summaryCards = `
+    <div class="row g-3 mb-5">
+        <div class="col-md-3 col-6">
+            <div class="card summary-card border-0 shadow-sm h-100">
+                <div class="card-body text-center p-3">
+                    <i class="bi bi-rulers fs-3 text-primary"></i>
+                    <h6 class="mt-2 mb-1 text-muted">Material Total</h6>
+                    <h5 class="text-primary fw-bold">${result.material_total.toLocaleString()} mm</h5>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card summary-card border-0 shadow-sm h-100">
+                <div class="card-body text-center p-3">
+                    <i class="bi bi-check2-circle fs-3 text-success"></i>
+                    <h6 class="mt-2 mb-1 text-muted">Utilizado</h6>
+                    <h5 class="text-success fw-bold">${result.material_used.toLocaleString()} mm</h5>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card summary-card border-0 shadow-sm h-100">
+                <div class="card-body text-center p-3">
+                    <i class="bi bi-exclamation-triangle fs-3 text-warning"></i>
+                    <h6 class="mt-2 mb-1 text-muted">Desperdício</h6>
+                    <h5 class="text-warning fw-bold">${result.total_waste.toLocaleString()} mm</h5>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card summary-card border-0 shadow-sm h-100">
+                <div class="card-body text-center p-3">
+                    <i class="bi bi-graph-up-arrow fs-3 text-info"></i>
+                    <h6 class="mt-2 mb-1 text-muted">Eficiência</h6>
+                    <h5 class="text-info fw-bold">${result.efficiency.toFixed(1)}%</h5>
+                </div>
+            </div>
+        </div>
     </div>`;
 
-  const barsList = result.formatted_bars.map((bar, index) => {
-    const barraLabel = `Barra ${index + 1}`;
-    
-    // Remove "// 6000mm / Barra X | " ou qualquer prefixo até o primeiro "| "
-    const segmentos = bar.split('| ').slice(1).join('| ').trim();
+    // === DETALHAMENTO DAS BARRAS (INDEPENDENTES, SEM PROGRESS BAR) ===
+    let barsHTML = `
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h4 class="mb-0 text-primary"><i class="bi bi-list-ul"></i> Detalhamento por Barra</h4>
+        <button class="btn btn-sm btn-outline-secondary" onclick="document.querySelectorAll('.accordion-button').forEach(b => b.click())">
+            <i class="bi bi-chevron-up"></i> Recolher Tudo
+        </button>
+    </div>`;
 
-    return `
-      <div class="card mb-3 w-100">
-        <div class="card-body">
-          <h5 class="card-title">${barraLabel}</h5>
-          <p class="card-text">${segmentos}</p>
-        </div>
-      </div>
-    `;
-  }).join('');
+    result.bars.forEach((bar, idx) => {
+        const barraId = `barra-${idx}`;
+        const usedPerBar = materialLength - bar.desperdicio;
+        const usedPct = ((usedPerBar / materialLength) * 100).toFixed(1);
+        const wastePct = (100 - usedPct).toFixed(1);
 
-  resultDiv.innerHTML = info + barsList;
+        const segHTML = bar.segmentos.map(s => `
+            <span class="badge bg-light text-dark border me-2 mb-1">
+                ${s.comprimento}mm × ${s.quantidade}
+            </span>`).join('');
+
+        barsHTML += `
+        <div class="card mb-3 border-0 shadow-sm">
+            <div class="card-header bg-transparent p-0">
+                <h2 class="mb-0">
+                    <button class="accordion-button fw-semibold p-3 rounded" type="button"
+                            data-bs-toggle="collapse" data-bs-target="#${barraId}"
+                            aria-expanded="true">
+                        <div class="d-flex w-100 justify-content-between align-items-center">
+                            <div>
+                                Barra ${bar.barra}
+                                <span class="badge bg-primary ms-2">x${bar.repeticao}</span>
+                            </div>
+                            <div class="text-end small">
+                                <span class="text-success me-3">Usado: ${usedPerBar.toFixed(0)}mm</span>
+                                <span class="text-danger">Desperdício: ${bar.desperdicio}mm</span>
+                            </div>
+                        </div>
+                    </button>
+                </h2>
+            </div>
+            <div id="${barraId}" class="collapse show">
+                <div class="card-body pt-2">
+                    <div class="d-flex flex-wrap gap-1 mb-3">${segHTML}</div>
+                    <div class="text-muted small">
+                        <strong>Eficiência da barra:</strong> ${usedPct}%
+                        (Desperdício: ${wastePct}%)
+                    </div>
+                </div>
+            </div>
+        </div>`;
+    });
+
+    resultDiv.innerHTML = summaryCards + barsHTML;
+
+    document.getElementById("export-btn").style.display = "inline-block";
 }
 
-// Mostrar botão de exportação e configurar evento
-const exportBtn = document.getElementById("export-btn");
-exportBtn.style.display = "block";
-exportBtn.onclick = () => {
-
+/* -------------------------------------------------
+   EXPORTAÇÃO DO PDF
+   ------------------------------------------------- */
+document.getElementById("export-btn").onclick = () => {
     if (!lastResult) {
         alert("Nenhum resultado disponível para exportar.");
         return;
@@ -150,62 +212,67 @@ exportBtn.onclick = () => {
 
     fetch('/export', {
         method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(lastResult)
     })
-    .then(res => {
-        if (!res.ok) {
-            throw new Error('Erro ao gerar o PDF');
-        }
-        return res.blob();
+    .then(r => {
+        if (!r.ok) throw new Error('Erro ao gerar o PDF');
+        return r.blob();
     })
     .then(blob => {
-        const url = window.URL.createObjectURL(blob);
+        const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
         a.download = "relatorio_otimizacao.pdf";
         a.click();
-        window.URL.revokeObjectURL(url);
+        URL.revokeObjectURL(url);
     })
-    .catch(error => {
-        alert("Erro ao exportar o PDF: " + error.message);
-    });
+    .catch(err => alert("Erro ao exportar o PDF: " + err.message));
 };
 
+/* -------------------------------------------------
+   ADICIONA NOVA LINHA DE PEÇA
+   ------------------------------------------------- */
 function addPiece() {
     const piecesDiv = document.getElementById("pieces");
-    const pieceCount = document.querySelectorAll("#pieces .piece-row").length + 1;
     const newRow = document.createElement("div");
-    newRow.className = "piece-row d-flex gap-2 mb-2";
+    newRow.className = "piece-row d-flex gap-2 mb-2 align-items-center"; // <-- alinhamento vertical
     newRow.innerHTML = `
-        <input type="text" class="form-control piece-name" placeholder="Nome do Segmento">
-        <input type="number" class="form-control piece-length" placeholder="Comprimento (mm)" min="1">
-        <input type="number" class="form-control piece-qty" placeholder="Quantidade" value="1" min="1">
-        <button class="btn btn-danger remove-btn" onclick="removePiece(this)"><i class="bi bi-trash"></i> Remover</button>
+        <input type="text" class="form-control piece-name" placeholder="Nome (ex: Porta)">
+        <input type="number" class="form-control piece-length" placeholder="Comprimento" min="1">
+        <input type="number" class="form-control piece-qty" placeholder="Qtd" value="1" min="1">
+        <button class="btn btn-outline-danger btn-sm remove-btn" onclick="removePiece(this)">
+            <i class="bi bi-trash"></i>
+        </button>
     `;
     piecesDiv.appendChild(newRow);
 }
 
-function removePiece(button) {
-    button.parentElement.remove();
+/* -------------------------------------------------
+   REMOVE LINHA DE PEÇA
+   ------------------------------------------------- */
+function removePiece(btn) {
+    btn.parentElement.remove();
 }
 
+/* -------------------------------------------------
+   LIMPA O FORMULÁRIO
+   ------------------------------------------------- */
 function clearForm() {
     document.getElementById("materialLength").value = "6000";
     document.getElementById("kerfWidth").value = "0";
     const piecesDiv = document.getElementById("pieces");
     piecesDiv.innerHTML = `
-        <div class="piece-row d-flex gap-2 mb-2">
-            <input type="text" class="form-control piece-name" placeholder="Nome do Segmento">
-            <input type="number" class="form-control piece-length" placeholder="Comprimento (mm)" min="1">
-            <input type="number" class="form-control piece-qty" placeholder="Quantidade" value="1" min="1">
-            <button class="btn btn-danger remove-btn" onclick="removePiece(this)"><i class="bi bi-trash"></i> Remover</button>
-        </div>
-    `;
+        <div class="piece-row d-flex gap-2 mb-2 align-items-center">
+            <input type="text" class="form-control piece-name" placeholder="Nome (ex: Porta)">
+            <input type="number" class="form-control piece-length" placeholder="Comprimento" min="1">
+            <input type="number" class="form-control piece-qty" placeholder="Qtd" value="1" min="1">
+            <button class="btn btn-outline-danger btn-sm remove-btn" onclick="removePiece(this)">
+                <i class="bi bi-trash"></i>
+            </button>
+        </div>`;
     document.getElementById("result").innerHTML = "";
-    document.getElementById("downloadBtn").style.display = "none";
-    document.getElementById("errorMessage").style.display = "none";
-    document.querySelectorAll(".piece-name, .piece-length, .piece-qty, #materialLength, #kerfWidth").forEach(input => input.classList.remove("is-invalid"));
+    document.getElementById("export-btn").style.display = "none";
+    document.getElementById("errorMessage").classList.add("d-none");
+    document.querySelectorAll(".is-invalid").forEach(el => el.classList.remove("is-invalid"));
 }

@@ -1,96 +1,168 @@
-.info-box {
-  max-width: 500px;
-  font-size: 0.95rem;
+:root {
+  --primary: #0d6efd;
+  --success: #198754;
+  --warning: #ffc107;
+  --danger: #dc3545;
+  --info: #0dcaf0;
+  --light: #f8f9fa;
+  --dark: #212529;
+  --gray: #6c757d;
 }
 
-.info-title {
-  font-weight: bold;
-  font-size: 1rem;
-  margin-bottom: 2px;
-  word-break: break-all; /* Permite que o texto quebre se necessário */
+body {
+  background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+  min-height: 100vh;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
 }
 
-.info-label {
-  font-size: 0.75rem;
-  color: #6c757d;
-  word-break: break-all; /* Permite que o texto quebre se necessário */
+.container {
+  background: rgba(255, 255, 255, 0.95);
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+  padding: 2rem;
+  margin-top: 2rem;
+  margin-bottom: 2rem;
 }
 
-.border-end-light {
-  border-right: 1px solid #dee2e6;
-}
-
-.border-bottom {
-  border-bottom: 1px solid #dee2e6;
-}
-
-/* Estilo para o resumo */
-.totals {
-  margin-top: 20px;
-  padding: 15px;
-  background: #e9f7ef;
-  border-radius: 5px;
-  border: 1px solid #4caf50;
-}
-
-.totals h3 {
-  margin-top: 0;
-  color: #2e7d32;
-}
-
-/* Ajuste para o card de resultados */
 .card {
-  background: #fff;
+  border: none;
+  border-radius: 12px;
+  transition: transform 0.2s ease;
+}
+
+.card:hover {
+  transform: translateY(-2px);
+}
+
+.form-control, .form-select {
+  border-radius: 8px;
+  border: 1.5px solid #ced4da;
+  transition: all 0.2s ease;
+}
+
+.form-control:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25);
+}
+
+.is-invalid {
+  border-color: var(--danger) !important;
+}
+
+.btn {
+  border-radius: 8px;
+  font-weight: 600;
+  padding: 0.5rem 1rem;
+  transition: all 0.2s ease;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #0d6efd, #0b5ed7);
+  border: none;
+}
+
+.btn-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(13, 110, 253, 0.3);
+}
+
+.btn-success {
+  background: linear-gradient(135deg, #198754, #157347);
+}
+
+.btn-outline-danger {
+  border-color: #dc3545;
+  color: #dc3545;
+}
+
+.btn-outline-danger:hover {
+  background: #dc3545;
+  color: white;
+}
+
+.progress {
+  height: 32px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #e9ecef;
+  box-shadow: inset 0 1px 3px rgba(0,0,0,0.1);
+}
+
+.progress-bar {
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+}
+
+.bg-success { background: linear-gradient(90deg, #198754, #20c997) !important; }
+.bg-danger  { background: linear-gradient(90deg, #dc3545, #fd7e14) !important; }
+
+.accordion-button {
+  font-weight: 600;
+  border-radius: 10px !important;
+  background: #f8f9fa;
   border: 1px solid #dee2e6;
-  border-radius: 10px;
 }
 
-.list-group-item {
-  background-color: #f8f9fa;
-  border: 1px solid #dee2e6;
-  margin-bottom: 5px;
-  border-radius: 6px;
+.accordion-button:not(.collapsed) {
+  background: linear-gradient(135deg, #e3f2fd, #bbdefb);
+  color: var(--primary);
 }
 
-.list-group-item h6 {
-  font-weight: bold;
+.accordion-button:focus {
+  box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25);
 }
 
-.list-group-item p {
-  font-size: 0.9rem;
-  color: #343a40;
-  margin-bottom: 0;
+.badge {
+  font-weight: 600;
+  padding: 0.4em 0.8em;
+  border-radius: 8px;
 }
 
-.footer a {
-  text-decoration: none;
-  color: #0d6efd;
-}
-.footer a:hover {
-  text-decoration: underline;
+.footer {
+  margin-top: 3rem;
+  padding: 2rem 0;
+  background: #f8f9fa;
+  border-top: 1px solid #dee2e6;
 }
 
 .footer-icon {
-  font-size: 1.5rem;
-  color: #333;
-  transition: color 0.2s ease;
+  font-size: 1.6rem;
+  transition: all 0.2s ease;
   text-decoration: none;
+  color: var(--gray);
 }
 
 .footer-icon:hover {
-  text-decoration: none;
+  transform: scale(1.2);
 }
 
-.email-icon:hover {
-  color: #d93025; /* vermelho Gmail */
+.email-icon:hover { color: #d93025; }
+.linkedin-icon:hover { color: #0a66c2; }
+.whatsapp-icon:hover { color: #25d366; }
+
+.alert {
+  border-radius: 10px;
+  border: none;
+  font-weight: 500;
 }
 
-.linkedin-icon:hover {
-  color: #0a66c2; /* azul LinkedIn */
+.accordion-button::after {
+    display: none; /* remove seta padrão */
 }
 
-.whatsapp-icon:hover {
-  color: #25d366;
+@media (max-width: 768px) {
+  .container {
+    padding: 1rem;
+    margin: 1rem;
+  }
+  .piece-row {
+    flex-direction: column;
+  }
+  .piece-row .btn {
+    margin-top: 0.5rem;
+  }
 }
-
-

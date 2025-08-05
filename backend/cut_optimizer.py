@@ -1,4 +1,5 @@
 import sys
+from collections import Counter
 
 class CutOptimizer:
     def __init__(self, material_length, pieces, kerf=0, stock=500):
@@ -33,6 +34,7 @@ class CutOptimizer:
         all_pieces.sort(reverse=True)
         bars = []
 
+        # Distribuição das peças nas barras
         for piece in all_pieces:
             placed = False
             for bar in bars:
@@ -44,39 +46,53 @@ class CutOptimizer:
             if not placed:
                 bars.append({'pieces': [piece], 'remaining': self.material_length - piece})
 
+        # Calcula desperdício
         for bar in bars:
             used_length = sum(bar['pieces']) + (len(bar['pieces']) - 1) * self.kerf
             bar['remaining'] = self.material_length - used_length
 
+        # --- AGRUPAMENTO DE BARRAS IDÊNTICAS ---
+        pattern_counter = Counter()
+        pattern_map = {}
+        for bar in bars:
+            key = (tuple(sorted(bar['pieces'])), bar['remaining'])
+            pattern_counter[key] += 1
+            pattern_map[key] = bar
+
+        grouped_bars = []
         formatted_bars = []
-        for i, bar in enumerate(bars):
-            segmentos = {}
-            for piece in bar['pieces']:
-                segmentos[piece] = segmentos.get(piece, 0) + 1
-            detalhes = " | ".join([f"Segmento {idx+1} - {length} x {qty}"
-                                   for idx, (length, qty) in enumerate(segmentos.items())])
-            formatted = f"// {self.material_length}mm / Barra {i+1} | {detalhes} | Desperdício - {bar['remaining']}mm"
-            formatted_bars.append(formatted)
+        for i, (key, count) in enumerate(pattern_counter.items(), start=1):
+            bar_info = pattern_map[key]
+            segmentos_agrupados = []
+            for length, qty in Counter(bar_info['pieces']).items():
+                segmentos_agrupados.append({'comprimento': length, 'quantidade': qty})
+
+            grouped_bars.append({
+                'barra': i,
+                'repeticao': count,
+                'segmentos': segmentos_agrupados,
+                'desperdicio': bar_info['remaining']
+            })
+
+            # Formatação estilo desejado
+            segmentos_texto = " | ".join([f"Segmento {idx + 1} - {seg['comprimento']} x {seg['quantidade']}"
+                                          for idx, seg in enumerate(segmentos_agrupados)])
+            formatted_bars.append(
+                f"Barra {i} - Repetição (x{count})\n{segmentos_texto} | Desperdício - {bar_info['remaining']}mm")
 
         total_used = sum(sum(bar['pieces']) + (len(bar['pieces']) - 1) * self.kerf for bar in bars)
         total_cuts = sum(len(bar['pieces']) for bar in bars)
-        total_requested = sum(self.piece_counts.values())
         efficiency = (total_used / (len(bars) * self.material_length)) * 100 if bars else 0
         total_waste = sum(bar['remaining'] for bar in bars)
 
-        print(f"Barras otimizadas: {bars}", file=sys.stderr)
-        print(f"Resumo - Material total: {len(bars) * self.material_length}mm, Barras necessárias: {len(bars)}, "
-              f"Material usado: {total_used}mm, Desperdício total: {total_waste}mm, "
-              f"Total de cortes: {total_requested}, Eficiência: {efficiency:.1f}%", file=sys.stderr)
-
         return {
-            'bars': bars,
+            'bars': grouped_bars,
             'formatted_bars': formatted_bars,
             'material_total': len(bars) * self.material_length,
             'bars_needed': len(bars),
             'material_used': total_used,
             'total_waste': total_waste,
-            'total_cuts': total_requested,
+            'total_cuts': total_cuts,
             'efficiency': efficiency
         }
 
