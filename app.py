@@ -1,171 +1,180 @@
 from flask import Flask, render_template, request, jsonify, send_file
 from backend.cut_optimizer import optimize_cuts
 from reportlab.lib.pagesizes import A4
-from reportlab.pdfgen import canvas
-from reportlab.lib.units import mm
 from reportlab.lib import colors
-from io import BytesIO
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import mm
+from reportlab.lib.enums import TA_CENTER, TA_RIGHT, TA_LEFT
+from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, KeepInFrame
 from datetime import datetime
-import sys
+import io
 
 app = Flask(__name__)
 
+
 @app.route("/")
-def home():
-    print("Rota / acessada", file=sys.stderr)
+def index():
     return render_template("index.html")
+
 
 @app.route("/optimize", methods=["POST"])
 def optimize():
-    print("Requisição POST recebida em /optimize", file=sys.stderr)
-    data = request.json
-    material_length = data.get("material_length", 6000)
-    pieces = data.get("pieces", [])
-    kerf = data.get("kerf", 0)
-
-    print(f"Dados recebidos: material_length={material_length}, pieces={pieces}, kerf={kerf}", file=sys.stderr)
-
-    # Validação
-    if not isinstance(material_length, (int, float)) or material_length <= 0:
-        print("Validação falhou: material_length inválido", file=sys.stderr)
-        return jsonify({"error": "Comprimento do material deve ser maior que 0"}), 400
-    if not pieces or not all(isinstance(p, (int, float)) and p > 0 for p in pieces):
-        print("Validação falhou: peças inválidas", file=sys.stderr)
-        return jsonify({"error": "Peças devem ser uma lista de números positivos"}), 400
-    if not isinstance(kerf, (int, float)) or kerf < 0:
-        print("Validação falhou: kerf inválido", file=sys.stderr)
-        return jsonify({"error": "Espessura do corte não pode ser negativa"}), 400
-
     try:
+        data = request.get_json()
+        material_length = data["material_length"]
+        pieces = data["pieces"]
+        kerf = data.get("kerf", 0)
         result = optimize_cuts(material_length, pieces, kerf)
-        print("Resultado da otimização: {}".format(result), file=sys.stderr)
         return jsonify(result)
     except Exception as e:
-        print("Erro na otimização: {}".format(str(e)), file=sys.stderr)
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": str(e)}), 400
 
-@app.route('/export', methods=['POST'])
+
+# ========================
+# EXPORTAR PDF (CORRIGIDO)
+# ========================
+@app.route("/export", methods=["POST"])
 def export_pdf():
-    data = request.json
-    formatted_bars = data.get("formatted_bars", [])
-    material_total = data.get("material_total", 0)
-    material_used = data.get("material_used", 0)
-    total_waste = data.get("total_waste", 0)
-    total_cuts = data.get("total_cuts", 0)
-    efficiency = data.get("efficiency", 0)
+    data = request.get_json()
+    buffer = io.BytesIO()
 
-    buffer = BytesIO()
-    c = canvas.Canvas(buffer, pagesize=A4)
-    width, height = A4
-    margin = 20 * mm
-    y = height - 50
-    timestamp = datetime.now().strftime("%d/%m/%Y %H:%M")
+    # Margens corretas
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        topMargin=25 * mm,
+        bottomMargin=20 * mm,
+        leftMargin=18 * mm,
+        rightMargin=18 * mm
+    )
+    elements = []
+    styles = getSampleStyleSheet()
 
-    def draw_footer(page_num, total_pages):
-        c.setFont("Helvetica-Oblique", 8)
-        c.drawString(margin, 10 * mm, f"Gerado em: {timestamp}")
-        c.drawRightString(width - margin, 10 * mm, f"Página {page_num} de {total_pages}")
+    # === ESTILOS ===
+    title_style = ParagraphStyle(
+        'Title', parent=styles['Heading1'], fontSize=18, spaceAfter=15,
+        alignment=TA_CENTER, textColor=colors.HexColor('#0d6efd'), fontName='Helvetica-Bold'
+    )
+    subtitle_style = ParagraphStyle(
+        'Subtitle', parent=styles['Heading3'], fontSize=12, spaceAfter=8,
+        textColor=colors.HexColor('#212529'), fontName='Helvetica-Bold'
+    )
+    normal_style = styles['Normal']
+    normal_style.fontSize = 10
+    normal_style.leading = 12
 
-    page_num = 1
+    # === TÍTULO ===
+    elements.append(Paragraph("Relatório de Otimização de Corte", title_style))
+    elements.append(Spacer(1, 10))
 
-    def new_page():
-        nonlocal y, page_num
-        c.showPage()
-        draw_footer(page_num, '___')
-        page_num += 1
-        y = height - 50
+    # === RESUMO ===
+    elements.append(Paragraph("Resumo dos Materiais:", subtitle_style))
 
-    # Título centralizado
-    c.setFont("Helvetica-Bold", 16)
-    c.drawCentredString(width / 2, y, "Relatório de Otimização de Corte")
-    y -= 40
+    # Usar Paragraph para cor
+    waste_text = Paragraph(f"<font color='#dc3545'>{data['total_waste']:,.0f} mm</font>", normal_style)
 
-    # Título do Resumo
-    c.setFont("Helvetica-Bold", 12)
-    c.drawString(50, y, "Resumo dos Materiais:")
-    y -= 25
+    summary_data = [
+        ["Material total", "Material utilizado", "Desperdício", "Total de cortes", "Eficiência"],
+        [
+            f"{data['material_total']:,.0f} mm".replace(",", "."),
+            f"{data['material_used']:,.0f} mm".replace(",", "."),
+            waste_text,
+            str(data['total_cuts']),
+            f"{data['efficiency']:.1f}%".replace(".", ",")
+        ]
+    ]
 
-    # Cabeçalhos e dados do resumo em formato de tabela com bordas
-    resumo_headers = ["Material total", "Material utilizado", "Desperdício", "Total de cortes", "Eficiência"]
-    resumo_data = [f"{material_total} mm", f"{material_used} mm", f"{total_waste} mm", str(total_cuts), f"{efficiency:.1f}%"]
+    summary_table = Table(summary_data, colWidths=[52 * mm, 52 * mm, 42 * mm, 32 * mm, 28 * mm])
+    summary_table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0d6efd')),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('FONTSIZE', (0, 0), (-1, 0), 10),
+        ('BOTTOMPADDING', (0, 0), (-1, 0), 10),
+        ('BACKGROUND', (0, 1), (-1, -1), colors.HexColor('#f8f9fa')),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#dee2e6')),
+        ('BOX', (0, 0), (-1, -1), 1, colors.HexColor('#0d6efd')),
+        ('LEFTPADDING', (0, 0), (-1, -1), 6),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 6),
+    ]))
+    elements.append(summary_table)
+    elements.append(Spacer(1, 15))
 
-    col_widths = [90, 110, 90, 100, 80]
-    x_pos = 50
+    # === DETALHAMENTO POR BARRA ===
+    elements.append(Paragraph("Detalhamento por barra:", subtitle_style))
 
-    # Cabeçalhos
-    c.setFont("Helvetica-Bold", 10)
-    for i, header in enumerate(resumo_headers):
-        c.setFillColor(colors.lightgrey)
-        c.rect(x_pos, y, col_widths[i], 18, fill=1)
-        c.setFillColor(colors.black)
-        c.drawCentredString(x_pos + col_widths[i] / 2, y + 5, header)
-        x_pos += col_widths[i]
-    y -= 18
+    for bar in data['bars']:
+        # Cabeçalho da barra
+        header_text = f"Barra {bar['barra']} - Repetição (x{bar['repeticao']})"
+        waste_paragraph = Paragraph(
+            f"<font color='#dc3545'><b>Desperdício:</b> {bar['desperdicio']} mm</font>", normal_style
+        )
 
-    # Dados
-    x_pos = 50
-    c.setFont("Helvetica", 10)
-    for i, value in enumerate(resumo_data):
-        c.rect(x_pos, y, col_widths[i], 18)
-        c.drawCentredString(x_pos + col_widths[i] / 2, y + 5, value)
-        x_pos += col_widths[i]
-    y -= 40
+        header_data = [[Paragraph(header_text, normal_style), waste_paragraph]]
+        header_table = Table(header_data, colWidths=[130 * mm, 65 * mm])
+        header_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#e3f2fd')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.HexColor('#0d6efd')),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 11),
+            ('ALIGN', (0, 0), (0, 0), 'LEFT'),
+            ('ALIGN', (1, 0), (1, 0), 'RIGHT'),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+            ('TOPPADDING', (0, 0), (-1, -1), 6),
+            ('BOX', (0, 0), (-1, -1), 0.5, colors.HexColor('#bbdefb')),
+        ]))
+        elements.append(header_table)
+        elements.append(Spacer(1, 4))
 
-    # Cabeçalho da "tabela" de cortes
-    c.setFont("Helvetica-Bold", 12)
-    c.drawString(50, y, "Detalhamento por barra:")
-    y -= 25
+        # Tabela de segmentos
+        seg_data = [["Segmento", "Comprimento", "Quantidade"]]
+        for i, seg in enumerate(bar['segmentos'], 1):
+            seg_data.append([
+                f"Segmento {i}",
+                f"{seg['comprimento']} mm",
+                str(seg['quantidade'])
+            ])
 
-    def draw_table_header():
-        nonlocal y
-        headers = ["Barra", "Segmentos", "Desperdício"]
-        col_widths = [50, 320, 100]
-        x_pos = 50
-        c.setFont("Helvetica-Bold", 10)
-        for i, header in enumerate(headers):
-            c.setFillColor(colors.lightgrey)
-            c.rect(x_pos, y, col_widths[i], 18, fill=1)
-            c.setFillColor(colors.black)
-            c.drawCentredString(x_pos + col_widths[i] / 2, y + 5, header)
-            x_pos += col_widths[i]
-        y -= 18
-        return col_widths
+        seg_table = Table(seg_data, colWidths=[50 * mm, 60 * mm, 50 * mm])
+        seg_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0d6efd')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, -1), 9.5),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#dee2e6')),
+            ('BACKGROUND', (0, 1), (-1, -1), colors.white),
+            ('LEFTPADDING', (0, 0), (-1, -1), 4),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+            ('TOPPADDING', (0, 1), (-1, -1), 6),
+            ('BOTTOMPADDING', (0, 1), (-1, -1), 6),
+        ]))
+        elements.append(seg_table)
+        elements.append(Spacer(1, 12))
 
-    col_widths = draw_table_header()
-    c.setFont("Helvetica", 10)
+    # === RODAPÉ ===
+    def add_footer(canvas, doc):
+        page_num = canvas.getPageNumber()
+        text = f"Gerado em: {datetime.now().strftime('%d/%m/%Y %H:%M')} | Página {page_num}"
+        canvas.saveState()
+        canvas.setFont('Helvetica', 8)
+        canvas.setFillColor(colors.HexColor('#6c757d'))
+        canvas.drawRightString(A4[0] - 18 * mm, 12 * mm, text)
+        canvas.restoreState()
 
-    for bar in formatted_bars:
-        if y < 70:
-            draw_footer(page_num, '___')
-            new_page()
-            col_widths = draw_table_header()
-            c.setFont("Helvetica", 10)
-
-        # Remover "//" e extrair informações
-        bar = bar.lstrip("/ ").strip()
-
-        partes = bar.split("|")
-        barra = partes[0].strip().replace("6000mm /", "").replace("Barra ", "")
-        segmentos = " | ".join(p.strip() for p in partes[1:-1])
-        desperdicio = partes[-1].replace("Desperdício - ", "").strip()
-
-        x_pos = 50
-        values = [barra, segmentos, desperdicio]
-        for i, val in enumerate(values):
-            c.rect(x_pos, y, col_widths[i], 18)
-            c.drawCentredString(x_pos + col_widths[i] / 2, y + 5, val)
-            x_pos += col_widths[i]
-        y -= 18
-
-    # Última página
-    draw_footer(page_num, page_num)
-    c.showPage()
-    c.save()
-
+    # === GERAR PDF ===
+    doc.build(elements, onFirstPage=add_footer, onLaterPages=add_footer)
     buffer.seek(0)
-    return send_file(buffer, as_attachment=True, download_name="relatorio_otimizacao.pdf", mimetype="application/pdf")
+
+    return send_file(
+        buffer,
+        as_attachment=True,
+        download_name="relatorio_otimizacao.pdf",
+        mimetype="application/pdf"
+    )
+
 
 if __name__ == "__main__":
-    print("Iniciando servidor Flask", file=sys.stderr)
-    print("Templates path:", app.template_folder, file=sys.stderr)
     app.run(host="0.0.0.0",debug=True)
